@@ -41,11 +41,11 @@ select,input,textarea{width:100%;border:1px solid #eae1dd;border-radius:11px;pad
  <p id="teacherMessage" class="small"></p>
 </section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabaseClient/supabaseClient-js@2"></script>
 <script>
-const SUPABASE_URL='https://yonvqhwoqcsqlmtcldyk.supabase.co';
+const SUPABASE_URL='https://yonvqhwoqcsqlmtcldyk.supabaseClient.co';
 const SUPABASE_KEY='sb_publishable_mhwisZ27NwjvZvf6shP00w_Bw3-AqIv';
-const supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+var supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 let student=null,studentData={},teacherStudent=null,teacherData={},teacherSession=null;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -59,7 +59,7 @@ function timeText(t){return String(t||'').slice(0,5)}
 function remaining(t){return Number(t?.tickets_remaining??Math.max(0,(t?.tickets_purchased||0)-(t?.tickets_used||0)))}
 async function loadNames(){
  $('studentName').innerHTML='<option>Loading students…</option>';
- const {data,error}=await supabase.rpc('get_active_student_names');
+ const {data,error}=await supabaseClient.rpc('get_active_student_names');
  if(error){$('studentName').innerHTML='<option>Could not load students</option>';msg('studentError','Student list could not load: '+error.message);return}
  $('studentName').innerHTML=(data||[]).map(x=>`<option value="${esc(x.full_name)}">${esc(x.full_name)}</option>`).join('');
  if(!data||!data.length){$('studentName').innerHTML='<option>No active students found</option>';msg('studentError','No active student records were returned.')}
@@ -70,20 +70,20 @@ async function studentLogin(){
  if(!name||!/^\d{6}$/.test(pin)){msg('studentError','Please select your name and enter your 6-digit PIN.');return}
  btn.disabled=true;btn.textContent='Signing in…';
  try{
-  let {data:sessionData,error:sessionError}=await supabase.auth.getSession();
+  let {data:sessionData,error:sessionError}=await supabaseClient.auth.getSession();
   if(sessionError)throw sessionError;
-  if(!sessionData.session){const a=await supabase.auth.signInAnonymously();if(a.error)throw a.error}
-  const result=await supabase.functions.invoke('student-login',{body:{full_name:name,pin}});
+  if(!sessionData.session){const a=await supabaseClient.auth.signInAnonymously();if(a.error)throw a.error}
+  const result=await supabaseClient.functions.invoke('student-login',{body:{full_name:name,pin}});
   if(result.error)throw result.error;
   if(!result.data?.success)throw new Error(result.data?.error||'Login was not successful.');
-  const loaded=await supabase.from('students').select('*').eq('id',result.data.student_id).single();
+  const loaded=await supabaseClient.from('students').select('*').eq('id',result.data.student_id).single();
   if(loaded.error)throw loaded.error;
   student=loaded.data;await loadStudentData();$('studentPin').value='';renderStudent();show('studentView');
  }catch(e){msg('studentError',e.message||'Unable to sign in. Please try again.')}
  finally{btn.disabled=false;btn.textContent='Open my portal'}
 }
-async function studentLogout(){student=null;studentData={};await supabase.auth.signOut();showHome()}
-async function getRows(table,studentId,extra){let q=supabase.from(table).select('*').eq('student_id',studentId);if(extra)q=extra(q);const {data,error}=await q;if(error)throw error;return data||[]}
+async function studentLogout(){student=null;studentData={};await supabaseClient.auth.signOut();showHome()}
+async function getRows(table,studentId,extra){let q=supabaseClient.from(table).select('*').eq('student_id',studentId);if(extra)q=extra(q);const {data,error}=await q;if(error)throw error;return data||[]}
 async function loadStudentData(){
  const id=student.id;
  const [schedules,attendance,reports,feedback,progress,materials,tickets,payments]=await Promise.all([
@@ -117,20 +117,20 @@ function scheduleHtml(rows){return rows.length?rows.map(x=>`<div class="row"><b>
 function attendanceHtml(rows,studentMode){return rows.length?`<table><thead><tr><th>Date</th><th>Status</th><th>Notes</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.class_date)}</td><td>${pill(x.status)}</td><td>${esc(x.notes||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No attendance recorded yet.</p>'}
 function reportHtml(x){return `<div class="fileitem"><h3>${esc(x.class_date)}</h3><p><b>Good Sentences</b><br>${esc(x.good_sentences||'—')}</p><p><b>Wrong Sentences (✘)</b><br>${esc(x.wrong_sentences||'—')}</p><p><b>Corrected Sentences (✓)</b><br>${esc(x.corrected_sentences||'—')}</p><p><b>Pronunciation</b><br>${esc(x.pronunciation||'—')}</p><p><b>Vocabulary / Expressions</b><br>${esc(x.vocabulary_expressions||'—')}</p>${x.file_path?`<button class="secondary" onclick="downloadPath('${esc(x.file_path)}')">Open attachment</button>`:''}</div>`}
 async function downloadMaterial(id,path){await downloadPath(path)}
-async function downloadPath(path){try{const {data,error}=await supabase.storage.from('student-files').createSignedUrl(path,300);if(error)throw error;window.open(data.signedUrl,'_blank','noopener')}catch(e){alert('Could not open this file: '+e.message+'. The storage access policy may need updating.')}}
+async function downloadPath(path){try{const {data,error}=await supabaseClient.storage.from('student-files').createSignedUrl(path,300);if(error)throw error;window.open(data.signedUrl,'_blank','noopener')}catch(e){alert('Could not open this file: '+e.message+'. The storage access policy may need updating.')}}
 async function teacherLogin(){
  const btn=$('teacherLoginBtn');btn.disabled=true;msg('teacherError','');
- try{const {data,error}=await supabase.auth.signInWithPassword({email:$('teacherEmail').value.trim(),password:$('teacherPassword').value});if(error)throw error;
-  const {data:profile,error:pe}=await supabase.from('profiles').select('role').eq('id',data.user.id).single();if(pe)throw pe;if(profile.role!=='teacher'){await supabase.auth.signOut();throw new Error('This account does not have teacher access.')}
+ try{const {data,error}=await supabaseClient.auth.signInWithPassword({email:$('teacherEmail').value.trim(),password:$('teacherPassword').value});if(error)throw error;
+  const {data:profile,error:pe}=await supabaseClient.from('profiles').select('role').eq('id',data.user.id).single();if(pe)throw pe;if(profile.role!=='teacher'){await supabaseClient.auth.signOut();throw new Error('This account does not have teacher access.')}
   teacherSession=data.session;await loadTeacherNames();show('teacherView');await loadTeacherStudent();
  }catch(e){msg('teacherError',e.message)}finally{btn.disabled=false}
 }
-async function teacherLogout(){await supabase.auth.signOut();teacherSession=null;teacherStudent=null;showHome()}
-async function loadTeacherNames(){const {data,error}=await supabase.from('students').select('id,full_name').order('full_name');if(error)throw error;$('teacherStudent').innerHTML=data.map(s=>`<option value="${s.id}">${esc(s.full_name)}</option>`).join('')}
+async function teacherLogout(){await supabaseClient.auth.signOut();teacherSession=null;teacherStudent=null;showHome()}
+async function loadTeacherNames(){const {data,error}=await supabaseClient.from('students').select('id,full_name').order('full_name');if(error)throw error;$('teacherStudent').innerHTML=data.map(s=>`<option value="${s.id}">${esc(s.full_name)}</option>`).join('')}
 async function loadTeacherStudent(){
  const id=$('teacherStudent').value;if(!id)return;
  try{
-  const {data:s,error}=await supabase.from('students').select('*').eq('id',id).single();if(error)throw error;teacherStudent=s;
+  const {data:s,error}=await supabaseClient.from('students').select('*').eq('id',id).single();if(error)throw error;teacherStudent=s;
   const [schedules,attendance,reports,feedback,progress,materials,tickets,payments]=await Promise.all([
    getRows('schedules',id,q=>q.order('day_of_week').order('start_time')),getRows('attendance',id,q=>q.order('class_date',{ascending:false})),getRows('daily_reports',id,q=>q.order('class_date',{ascending:false})),getRows('monthly_feedback',id,q=>q.order('created_at',{ascending:false})),getRows('material_progress',id,q=>q.order('progress_date',{ascending:false})),getRows('materials',id,q=>q.order('created_at',{ascending:false})),getRows('tickets',id,q=>q.order('created_at',{ascending:false})),getRows('payments',id,q=>q.order('created_at',{ascending:false}))
   ]);teacherData={schedules,attendance,reports,feedback,progress,materials,tickets,payments};renderTeacher();
@@ -150,16 +150,16 @@ function renderTeacher(){
 function scheduleRow(x={}){return `<div class="row schedule-row"><select class="sch-day">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<option ${x.day_of_week===d?'selected':''}>${d}</option>`).join('')}</select><input class="sch-start" type="time" value="${timeText(x.start_time)||'16:00'}"><input class="sch-end" type="time" value="${timeText(x.end_time)||'16:20'}"><button class="danger" onclick="this.parentElement.remove()">×</button></div>`}
 function addScheduleRow(){$('scheduleRows').insertAdjacentHTML('beforeend',scheduleRow())}
 async function runSave(promise,success){const {error}=await promise;if(error)throw error;msg('teacherMessage',success);await loadTeacherStudent()}
-async function saveStudentProfile(){try{const {error}=await supabase.from('students').update({full_name:$('editFullName').value.trim(),english_level:$('editLevel').value.trim(),zoom_link:$('editZoom').value.trim()}).eq('id',teacherStudent.id);if(error)throw error;msg('teacherMessage','Student details saved.');await loadTeacherNames();$('teacherStudent').value=teacherStudent.id;await loadTeacherStudent()}catch(e){alert(e.message)}}
-async function saveSchedule(){try{const id=teacherStudent.id;const del=await supabase.from('schedules').delete().eq('student_id',id);if(del.error)throw del.error;const rows=[...document.querySelectorAll('.schedule-row')].map(r=>({student_id:id,day_of_week:r.querySelector('.sch-day').value,start_time:r.querySelector('.sch-start').value,end_time:r.querySelector('.sch-end').value,timezone:'Asia/Tokyo',status:'active'}));if(rows.length){const ins=await supabase.from('schedules').insert(rows);if(ins.error)throw ins.error}msg('teacherMessage','Schedule saved.');await loadTeacherStudent()}catch(e){alert('Schedule could not be saved: '+e.message)}}
-async function saveAttendance(){try{const status=$('attStatus').value,id=teacherStudent.id;const t=teacherData.tickets[0];const deduct=['Present','Absent'].includes(status);if(deduct&&(!t||remaining(t)<1))throw new Error('No remaining tickets. Update the ticket balance first.');const ins=await supabase.from('attendance').insert({student_id:id,class_date:$('attDate').value,status,ticket_deducted:deduct,notes:$('attNotes').value});if(ins.error)throw ins.error;if(deduct){const used=Number(t.tickets_used||0)+1,purchased=Number(t.tickets_purchased||0);const up=await supabase.from('tickets').update({tickets_used:used,tickets_remaining:Math.max(0,purchased-used)}).eq('id',t.id);if(up.error)throw up.error}msg('teacherMessage','Attendance saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
-async function saveReport(){try{let filePath=null,f=$('reportAttachment').files[0];if(f){const path=`${teacherStudent.id}/reports/${Date.now()}_${f.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const up=await supabase.storage.from('student-files').upload(path,f,{upsert:false});if(up.error)throw up.error;filePath=path}const row={student_id:teacherStudent.id,class_date:$('repDate').value,good_sentences:$('goodSentences').value,wrong_sentences:$('wrongSentences').value,corrected_sentences:$('correctedSentences').value,pronunciation:$('pronunciation').value,vocabulary_expressions:$('vocabulary').value,published:true,file_path:filePath};const ins=await supabase.from('daily_reports').insert(row);if(ins.error)throw ins.error;msg('teacherMessage','Daily class report published.');await loadTeacherStudent()}catch(e){alert('Report could not be saved: '+e.message)}}
-async function saveFeedback(){try{const row={student_id:teacherStudent.id,month:$('fbMonth').value,book_used:$('fbBook').value,strength:$('fbStrength').value,weaknesses:$('fbWeaknesses').value,recommendation:$('fbRecommendation').value,english_level:$('fbLevel').value,published:$('fbPublished').checked};const {error}=await supabase.from('monthly_feedback').insert(row);if(error)throw error;msg('teacherMessage','Monthly feedback saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
-async function saveProgress(){try{const {error}=await supabase.from('material_progress').insert({student_id:teacherStudent.id,progress_date:$('mpDate').value,student_book_page:$('mpStudentPage').value,workbook_page:$('mpWorkbookPage').value});if(error)throw error;msg('teacherMessage','Material progress saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
-async function uploadMaterial(){try{const f=$('materialUpload').files[0];if(!f)throw new Error('Choose a file first.');const path=`${teacherStudent.id}/materials/${Date.now()}_${f.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const up=await supabase.storage.from('student-files').upload(path,f,{upsert:false});if(up.error)throw up.error;const ins=await supabase.from('materials').insert({student_id:teacherStudent.id,title:f.name,file_path:path,published:$('materialPublished').checked});if(ins.error)throw ins.error;msg('teacherMessage','Material uploaded.');await loadTeacherStudent()}catch(e){alert('Upload failed: '+e.message)}}
-async function saveTickets(){try{const month=$('ticketMonth').value,purchased=Math.max(0,Number($('ticketPurchased').value)||0),used=Math.max(0,Number($('ticketUsed').value)||0);if(used>purchased)throw new Error('Tickets used cannot exceed tickets purchased.');const existing=teacherData.tickets.find(x=>x.month===month);const row={student_id:teacherStudent.id,month,tickets_purchased:purchased,tickets_used:used,tickets_remaining:purchased-used};const result=existing?await supabase.from('tickets').update(row).eq('id',existing.id):await supabase.from('tickets').insert(row);if(result.error)throw result.error;msg('teacherMessage','Ticket balance saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
-async function savePayment(){try{const month=$('paymentMonth').value,status=$('paymentStatus').value,existing=teacherData.payments.find(x=>x.month===month);const row={student_id:teacherStudent.id,month,status,currency:'PHP'};const result=existing?await supabase.from('payments').update({status}).eq('id',existing.id):await supabase.from('payments').insert(row);if(result.error)throw result.error;msg('teacherMessage','Payment status saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
-async function togglePublish(table,id,value){try{const {error}=await supabase.from(table).update({published:value}).eq('id',id);if(error)throw error;await loadTeacherStudent()}catch(e){alert(e.message)}}
+async function saveStudentProfile(){try{const {error}=await supabaseClient.from('students').update({full_name:$('editFullName').value.trim(),english_level:$('editLevel').value.trim(),zoom_link:$('editZoom').value.trim()}).eq('id',teacherStudent.id);if(error)throw error;msg('teacherMessage','Student details saved.');await loadTeacherNames();$('teacherStudent').value=teacherStudent.id;await loadTeacherStudent()}catch(e){alert(e.message)}}
+async function saveSchedule(){try{const id=teacherStudent.id;const del=await supabaseClient.from('schedules').delete().eq('student_id',id);if(del.error)throw del.error;const rows=[...document.querySelectorAll('.schedule-row')].map(r=>({student_id:id,day_of_week:r.querySelector('.sch-day').value,start_time:r.querySelector('.sch-start').value,end_time:r.querySelector('.sch-end').value,timezone:'Asia/Tokyo',status:'active'}));if(rows.length){const ins=await supabaseClient.from('schedules').insert(rows);if(ins.error)throw ins.error}msg('teacherMessage','Schedule saved.');await loadTeacherStudent()}catch(e){alert('Schedule could not be saved: '+e.message)}}
+async function saveAttendance(){try{const status=$('attStatus').value,id=teacherStudent.id;const t=teacherData.tickets[0];const deduct=['Present','Absent'].includes(status);if(deduct&&(!t||remaining(t)<1))throw new Error('No remaining tickets. Update the ticket balance first.');const ins=await supabaseClient.from('attendance').insert({student_id:id,class_date:$('attDate').value,status,ticket_deducted:deduct,notes:$('attNotes').value});if(ins.error)throw ins.error;if(deduct){const used=Number(t.tickets_used||0)+1,purchased=Number(t.tickets_purchased||0);const up=await supabaseClient.from('tickets').update({tickets_used:used,tickets_remaining:Math.max(0,purchased-used)}).eq('id',t.id);if(up.error)throw up.error}msg('teacherMessage','Attendance saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
+async function saveReport(){try{let filePath=null,f=$('reportAttachment').files[0];if(f){const path=`${teacherStudent.id}/reports/${Date.now()}_${f.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const up=await supabaseClient.storage.from('student-files').upload(path,f,{upsert:false});if(up.error)throw up.error;filePath=path}const row={student_id:teacherStudent.id,class_date:$('repDate').value,good_sentences:$('goodSentences').value,wrong_sentences:$('wrongSentences').value,corrected_sentences:$('correctedSentences').value,pronunciation:$('pronunciation').value,vocabulary_expressions:$('vocabulary').value,published:true,file_path:filePath};const ins=await supabaseClient.from('daily_reports').insert(row);if(ins.error)throw ins.error;msg('teacherMessage','Daily class report published.');await loadTeacherStudent()}catch(e){alert('Report could not be saved: '+e.message)}}
+async function saveFeedback(){try{const row={student_id:teacherStudent.id,month:$('fbMonth').value,book_used:$('fbBook').value,strength:$('fbStrength').value,weaknesses:$('fbWeaknesses').value,recommendation:$('fbRecommendation').value,english_level:$('fbLevel').value,published:$('fbPublished').checked};const {error}=await supabaseClient.from('monthly_feedback').insert(row);if(error)throw error;msg('teacherMessage','Monthly feedback saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
+async function saveProgress(){try{const {error}=await supabaseClient.from('material_progress').insert({student_id:teacherStudent.id,progress_date:$('mpDate').value,student_book_page:$('mpStudentPage').value,workbook_page:$('mpWorkbookPage').value});if(error)throw error;msg('teacherMessage','Material progress saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
+async function uploadMaterial(){try{const f=$('materialUpload').files[0];if(!f)throw new Error('Choose a file first.');const path=`${teacherStudent.id}/materials/${Date.now()}_${f.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const up=await supabaseClient.storage.from('student-files').upload(path,f,{upsert:false});if(up.error)throw up.error;const ins=await supabaseClient.from('materials').insert({student_id:teacherStudent.id,title:f.name,file_path:path,published:$('materialPublished').checked});if(ins.error)throw ins.error;msg('teacherMessage','Material uploaded.');await loadTeacherStudent()}catch(e){alert('Upload failed: '+e.message)}}
+async function saveTickets(){try{const month=$('ticketMonth').value,purchased=Math.max(0,Number($('ticketPurchased').value)||0),used=Math.max(0,Number($('ticketUsed').value)||0);if(used>purchased)throw new Error('Tickets used cannot exceed tickets purchased.');const existing=teacherData.tickets.find(x=>x.month===month);const row={student_id:teacherStudent.id,month,tickets_purchased:purchased,tickets_used:used,tickets_remaining:purchased-used};const result=existing?await supabaseClient.from('tickets').update(row).eq('id',existing.id):await supabaseClient.from('tickets').insert(row);if(result.error)throw result.error;msg('teacherMessage','Ticket balance saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
+async function savePayment(){try{const month=$('paymentMonth').value,status=$('paymentStatus').value,existing=teacherData.payments.find(x=>x.month===month);const row={student_id:teacherStudent.id,month,status,currency:'PHP'};const result=existing?await supabaseClient.from('payments').update({status}).eq('id',existing.id):await supabaseClient.from('payments').insert(row);if(result.error)throw result.error;msg('teacherMessage','Payment status saved.');await loadTeacherStudent()}catch(e){alert(e.message)}}
+async function togglePublish(table,id,value){try{const {error}=await supabaseClient.from(table).update({published:value}).eq('id',id);if(error)throw error;await loadTeacherStudent()}catch(e){alert(e.message)}}
 loadNames();
 </script>
 </body>
